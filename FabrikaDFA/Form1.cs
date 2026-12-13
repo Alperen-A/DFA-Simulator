@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -271,7 +271,8 @@ namespace Fabrikadfa
             var solSutun = new Panel
             {
                 Dock = DockStyle.Fill, BackColor = Pnl, Padding = new Padding(16),
-                Margin = new Padding(0, 0, 10, 0)
+                Margin = new Padding(0, 0, 10, 0),
+                AutoScroll = true   // küçük ekranlarda alt butonlar kesilmesin
             };
             solSutun.Paint += (_, e) => e.Graphics.DrawLine(new Pen(Brd), solSutun.Width-1, 0, solSutun.Width-1, solSutun.Height);
             KontrolPaneliDoldur(solSutun);
@@ -436,7 +437,7 @@ namespace Fabrikadfa
             // "q1-q3","q5-q7","q9-q11","q14-q16" — aynı sütunda ara düğüm aşıyor, bezier ile sağa kavis
             var geriDongu = new HashSet<string> { "q6-q4","q10-q8","q15-q14","q19-q18","q2-q3",
                                                    "q1-q3","q5-q7","q9-q11","q14-q16" };
-            var lFont     = new Font("Segoe UI", Math.Max(7.5f, 8.5f*scale), FontStyle.Bold);
+            using var lFont = new Font("Segoe UI", Math.Max(7.5f, 8.5f*scale), FontStyle.Bold);
 
             foreach (var kv in delta)
             {
@@ -456,7 +457,7 @@ namespace Fabrikadfa
                         : dst=="q20"
                         ? (traversed ? Color.FromArgb(60,230,100) : Color.FromArgb(20,80,40))
                         : (traversed ? Color.FromArgb(120,150,255): Color.FromArgb(45,52,80));
-                    var pen = new Pen(okC, th) { CustomEndCap = new AdjustableArrowCap(5f, 5f) };
+                    using var pen = new Pen(okC, th) { CustomEndCap = new AdjustableArrowCap(5f, 5f) };
 
                     var pA = Poz(src); var pB = Poz(dst);
                     float dx = pB.X-pA.X, dy = pB.Y-pA.Y;
@@ -468,10 +469,10 @@ namespace Fabrikadfa
                     float mx = (start.X+end.X)/2f, my = (start.Y+end.Y)/2f;
 
                     // Etiket rengi — geçilmiş = beyazımsı, geçilmemiş = soluk
-                    var lBrush = new SolidBrush(traversed
+                    using var lBrush = new SolidBrush(traversed
                         ? Color.FromArgb(240, 245, 255)
                         : Color.FromArgb(100, 110, 140));
-                    var bgBrush = new SolidBrush(Color.FromArgb(200, 14, 17, 32));
+                    using var bgBrush = new SolidBrush(Color.FromArgb(200, 14, 17, 32));
 
                     string key = $"{src}-{dst}";
                     float lx, ly;
@@ -550,23 +551,24 @@ namespace Fabrikadfa
                            : ziyaret ? Math.Max(1.8f, 2f*scale)
                            :           Math.Max(1f,   1.2f*scale);
 
-                g.FillEllipse(new SolidBrush(dolgu), pc.X-R, pc.Y-R, R*2, R*2);
-                g.DrawEllipse(new Pen(cerceve, penW), pc.X-R, pc.Y-R, R*2, R*2);
+                using (var dolguF = new SolidBrush(dolgu)) g.FillEllipse(dolguF, pc.X-R, pc.Y-R, R*2, R*2);
+                using (var cerceveP = new Pen(cerceve, penW)) g.DrawEllipse(cerceveP, pc.X-R, pc.Y-R, R*2, R*2);
 
                 if (kabul || red)
                 {
                     float r2 = R - Math.Max(3f, 3.5f*scale);
                     if (r2 > 4f)
-                        g.DrawEllipse(new Pen(cerceve, 1.2f), pc.X-r2, pc.Y-r2, r2*2, r2*2);
+                        using (var icP = new Pen(cerceve, 1.2f)) g.DrawEllipse(icP, pc.X-r2, pc.Y-r2, r2*2, r2*2);
                 }
 
                 // Etiket rengi: ziyaret edilmiş=parlak, edilmemiş=soluk
                 Color txtC = aktif   ? Color.Black
                            : ziyaret ? Color.FromArgb(220,230,255)
                            :           Color.FromArgb(70,80,110);
-                var fnt = new Font("Segoe UI", Math.Max(7.5f, 8f*scale), FontStyle.Bold);
+                using var fnt = new Font("Segoe UI", Math.Max(7.5f, 8f*scale), FontStyle.Bold);
                 SizeF tsz = g.MeasureString(q, fnt);
-                g.DrawString(q, fnt, new SolidBrush(txtC),
+                using var txtB = new SolidBrush(txtC);
+                g.DrawString(q, fnt, txtB,
                     pc.X - tsz.Width/2f, pc.Y - tsz.Height/2f);
             }
 
@@ -645,19 +647,26 @@ namespace Fabrikadfa
         {
             Sifirla(false);
             Log("\n══════════  TÜM SENARYOLAR ÇALIŞTIRILIYOR  ══════════", Acc);
-            int k=0, r=0;
+            int k=0, r=0, tutan=0;
             foreach (var sc in senaryolar)
             {
                 mevcutDurum="q0"; girisDizisi.Clear();
-                foreach (var h in sc.dizi.Split(' ')) if (!AdimAt(h)) break;
+                ziyaretEdilen.Clear(); ziyaretEdilen.Add("q0"); gecisEdilen.Clear();
+                foreach (var h in sc.dizi.Split(' ', StringSplitOptions.RemoveEmptyEntries)) if (!AdimAt(h)) break;
                 bool ok = mevcutDurum=="q20";
                 if (ok) k++; else r++; toplamTest++;
+                string gercek = ok ? "kabul" : mevcutDurum=="q11" ? "red" : "hata";
+                bool beklenen = gercek == sc.sonuc;
+                if (beklenen) tutan++;
                 string tag = ok ? "✓ KABUL  " : mevcutDurum=="q11" ? "✗ RED    " : "✗ HATA   ";
-                Log($"  {tag}  ←  {sc.ad}", ok ? Grn : Rd);
+                Log($"  {tag}  ←  {sc.ad}" + (beklenen ? "" : $"   ⚠ BEKLENEN: {sc.sonuc.ToUpper()}"),
+                    beklenen ? (ok ? Grn : Ylw) : Rd);
             }
             toplamKabul+=k; toplamRed+=r;
-            Log($"══  SONUÇ:  {k} Kabul  /  {r} Red-Hata  ══", Prp);
-            mevcutDurum="q0"; girisDizisi.Clear(); DurumGuncelle();
+            Log($"══  SONUÇ:  {k} Kabul  /  {r} Red-Hata   |   Beklenen sonuç: {tutan}/{senaryolar.Count}  ══", Prp);
+            mevcutDurum="q0"; girisDizisi.Clear();
+            ziyaretEdilen.Clear(); ziyaretEdilen.Add("q0"); gecisEdilen.Clear();
+            DurumGuncelle();
         }
 
         void Sifirla(bool tam)
